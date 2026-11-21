@@ -171,6 +171,16 @@ curl -s https://api.nuget.org/v3-flatcontainer/dynamicdisorder.cliutils/index.js
 Expect `{"versions":["0.1.0"]}` after the first successful push. Indexing takes a minute or two, so
 check the package page before concluding that a push failed.
 
+Then read the run log; it must show exactly two uploads, and no `Conflict`:
+
+```bash
+gh run view --repo dynamic-disorder/cliutils --log | grep -E 'Pushing .*\.(nupkg|snupkg)'
+```
+
+Three lines means the nupkg push is uploading the symbols again. `--skip-duplicate` hides that failure as a
+single `Conflict`, so the count is the check, not the exit status. The `0.1.2` run, `44925629349`, is the
+reference: two lines, one package and one symbol package, both `Created`.
+
 ## Versioning, and the one consumer
 
 Exactly one consumer pins this package: the **csv-translations** repository, which uses Central Package
