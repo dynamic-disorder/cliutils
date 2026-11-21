@@ -2,12 +2,31 @@
 
 How this package reaches nuget.org, and what has to move in step with it.
 
+## Why this exists
+
+This package is not distribution to an audience. It replaced a `ProjectReference` when `CliUtils` became its
+own repository on 2026-10-15 (decision D1 in the prototype-k umbrella's
+`local_dev/plans/2026-10-15_consolidation-and-multi-repo-plan.md`): a clone of the consumer resolves the
+library from a feed instead of reaching into a sibling folder that a fresh clone does not have.
+
+nuget.org was chosen for one property — a clone or CI restores with no credential (D1a, resolved
+2026-10-15). Rejected on that ground: GitHub Packages, which needs a personal access token even for a public
+package, and a committed `packages/` folder, which puts binaries in git.
+
+The cost accepted with it: a published version is permanent. A bad build can be unlisted but never deleted,
+which is why the build-path redaction in `CliUtils.csproj` is not optional and why `0.1.0` sits unlisted
+rather than withdrawn.
+
+Re-confirmed 2026-11-21: keep nuget.org while the repositories stay split. If `CliUtils` ever stops being
+consumed by another repository, the cheaper answer is to move it back into that consumer and delete this file
+and the workflow — not to switch to a private feed, which adds credentials without removing the permanence.
+
 ## Package identity
 
 | | |
 | :--- | :--- |
 | **Package ID** | `DynamicDisorder.CliUtils` |
-| **Version** | the `<Version>` element in `CliUtils.csproj` — the source of truth |
+| **Version** | the `<Version>` element in `CliUtils.csproj`, which the release tag must match — the workflow packs with the tag's version |
 | **License** | MIT, declared as `PackageLicenseExpression` and shipped as `LICENSE` |
 | **Repository** | <https://github.com/dynamic-disorder/cliutils> |
 | **Symbols** | `IncludeSymbols` with `SymbolPackageFormat=snupkg` |
@@ -154,15 +173,16 @@ check the package page before concluding that a push failed.
 
 ## Versioning, and the one consumer
 
-Exactly one consumer pins this package: the **prototype-k** umbrella, whose `CsvTranslations/` tree uses Central Package
+Exactly one consumer pins this package: the **csv-translations** repository, which uses Central Package
 Management. A release therefore needs a matching change there:
 
 ```xml
-<!-- prototype-k/CsvTranslations/Directory.Packages.props -->
-<PackageVersion Include="DynamicDisorder.CliUtils" Version="0.1.0" />
+<!-- csv-translations/Directory.Packages.props -->
+<PackageVersion Include="DynamicDisorder.CliUtils" Version="0.1.2" />
 ```
 
-Bump that in the same breath as the release, or the consumer keeps restoring the previous version.
+Bump that in the same breath as the release, or the consumer keeps restoring the previous version. The
+umbrella carried this consumer until `CsvTranslations` moved to its own repository on 2026-11-13.
 
 Because the consumer resolves this package from nuget.org, a fresh clone of it cannot restore until
 the version it pins exists there. That is why the consumer repository is created and pushed only
