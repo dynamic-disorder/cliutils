@@ -1,9 +1,12 @@
-# Publishes this package through Trusted Publishing: the job exchanges a short-lived GitHub OIDC
-# token for a temporary nuget.org API key, so no long-lived secret exists anywhere. Register the
-# matching policy on nuget.org first - see PUBLISHING.md.
+# Publishes this package to GitHub Packages with the workflow's own GITHUB_TOKEN, so no long-lived
+# secret exists anywhere. The feed is the repository owner's namespace; nothing needs registering first.
 #
 # Runs only when a version tag is pushed:
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v0.1.3 && git push origin v0.1.3
+#
+# Why GitHub Packages rather than nuget.org: the feed needs no API key to publish, one feed serves every
+# project under the same owner, and a version is immutable either way. What it costs — a classic token on
+# every *restore*, no symbol server, a private first publish — is written down in PUBLISHING.md.
 
 name: publish
 
@@ -14,14 +17,11 @@ on:
 
 permissions:
   contents: read
-  id-token: write   # required: lets this job request the OIDC token nuget.org validates
+  packages: write   # required: GITHUB_TOKEN publishes to the package's own repository
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Must match the Environment field of the nuget.org trusted-publishing policy, or the OIDC
-    # token will not match the policy. An environment also lets you require approval here.
-    environment: production
     steps:
       - name: Check out the tagged commit
         uses: actions/checkout@v4
@@ -38,23 +38,25 @@ jobs:
       - name: Pack
         run: dotnet pack -c Release -p:Version=${{ steps.version.outputs.value }} -o artifacts
 
-      - name: Exchange the OIDC token for a temporary API key
-        uses: NuGet/login@v1
-        id: login
-        with:
-          user: ${{ secrets.NUGET_USER }}   # the nuget.org profile name, not the email address
+      # The source is added with the token rather than declared in a committed nuget.config, so the token
+      # never reaches a file. --store-password-in-clear-text is safe here: the file lives in the runner's
+      # home directory and the job ends with the machine.
+      - name: Point NuGet at this owner's feed
+        run: |
+          dotnet nuget add source \
+            --username "${{ github.actor }}" \
+            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --name github \
+            "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
 
-      - name: Push the package and its symbols
+      - name: Push the package
         env:
           PACKAGE: DynamicDisorder.CliUtils.${{ steps.version.outputs.value }}
         run: |
-          # Name both artifacts explicitly. A "*.nupkg" glob also matches the ".snupkg" beside it,
-          # and a plain nupkg push uploads the adjacent symbol package too: the first release pushed
-          # the symbols twice and logged a spurious conflict. --no-symbols keeps the nupkg push to
-          # the package alone, so the snupkg push below is the single symbol upload.
+          # The .nupkg only. GitHub Packages has no symbol server, so the .snupkg that `dotnet pack`
+          # writes beside it is left in artifacts/ instead of being pushed and rejected.
           dotnet nuget push "artifacts/$PACKAGE.nupkg" \
-            --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" \
-            --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
-          dotnet nuget push "artifacts/$PACKAGE.snupkg" \
-            --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" \
-            --source https://api.nuget.org/v3/index.json --skip-duplicate
+            --source github \
+            --api-key "${{ secrets.GITHUB_TOKEN }}" \
+            --skip-duplicate

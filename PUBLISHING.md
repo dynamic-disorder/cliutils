@@ -1,6 +1,6 @@
 # Publishing DynamicDisorder.CliUtils
 
-How this package reaches nuget.org, and what has to move in step with it.
+How this package reaches its consumers, and what has to move in step with it.
 
 ## Why this exists
 
@@ -9,33 +9,40 @@ own repository on 2026-10-15 (decision D1 in the prototype-k umbrella's
 `local_dev/plans/2026-10-15_consolidation-and-multi-repo-plan.md`): a clone of the consumer resolves the
 library from a feed instead of reaching into a sibling folder that a fresh clone does not have.
 
-nuget.org was chosen for one property — a clone or CI restores with no credential (D1a, resolved
-2026-10-15). Rejected on that ground: GitHub Packages, which needs a personal access token even for a public
-package, and a committed `packages/` folder, which puts binaries in git.
+**The feed is GitHub Packages**, at `https://nuget.pkg.github.com/dynamic-disorder/index.json`. Until 2026-11-30
+it was nuget.org, chosen for one property only — a clone restored with no credential. That property is gone, so
+the choice was re-made on what the pipeline pays instead: the publishing job authenticates with its own
+`GITHUB_TOKEN`, so no API key and no trusted-publishing policy exists anywhere, and one feed serves every
+project under this owner.
 
-The cost accepted with it: a published version is permanent. A bad build can be unlisted but never deleted,
-which is why the build-path redaction in `CliUtils.csproj` is not optional and why `0.1.0` sits unlisted
-rather than withdrawn.
+## What the move costs
 
-Re-confirmed 2026-11-21: keep nuget.org while the repositories stay split. If `CliUtils` ever stops being
-consumed by another repository, the cheaper answer is to move it back into that consumer and delete this file
-and the workflow — not to switch to a private feed, which adds credentials without removing the permanence.
+These are real, and they are why nuget.org was picked in the first place. Read them before changing the feed
+again.
+
+| Cost | Detail |
+| :--- | :--- |
+| **A token on every restore** | GitHub Packages needs an access token to install *public* packages too, so a fresh clone of a consumer no longer restores anonymously |
+| **Classic tokens only** | GitHub Packages does not accept fine-grained personal access tokens; the credential is a classic token with `read:packages` |
+| **No symbol server** | NuGet symbol publishing belongs to nuget.org. `dotnet pack` still writes the `.snupkg`; the workflow pushes only the `.nupkg` |
+| **A version is still permanent** | A pushed version cannot be replaced, only superseded. `--skip-duplicate` makes a re-run a no-op |
+| **A first publish is private** | The package's visibility is a setting in the repository's package list; setting it public does **not** remove the restore token |
+| **No anonymous fallback** | nuget.org's `0.1.2` cannot be deleted, only unlisted. It stays visible under the old feed |
 
 ## Package identity
 
 | | |
 | :--- | :--- |
 | **Package ID** | `DynamicDisorder.CliUtils` |
-| **Version** | the `<Version>` element in `CliUtils.csproj`, which the release tag must match — the workflow packs with the tag's version |
+| **Version** | the release tag, passed to `dotnet pack` as `-p:Version`; `<Version>` in `CliUtils.csproj` is the working default |
 | **License** | MIT, declared as `PackageLicenseExpression` and shipped as `LICENSE` |
-| **Repository** | <https://github.com/dynamic-disorder/cliutils> |
-| **Symbols** | `IncludeSymbols` with `SymbolPackageFormat=snupkg` |
+| **Repository** | <https://github.com/dynamic-disorder/cliutils> — the nuspec carries it, which is what links the package to this repository |
+| **Symbols** | packed as `.snupkg`, not pushed; the server does not exist here |
 | **Readme** | `README.md`, packed into the package through `PackageReadmeFile` |
-| **nuget.org page** | <https://www.nuget.org/packages/DynamicDisorder.CliUtils> |
+| **Feed page** | the package list of the `dynamic-disorder` account on GitHub |
 
-The ID is prefixed because the unprefixed name is already taken on nuget.org. Never publish or
-reference an unprefixed `CliUtils` package — a different package carries that name, and it would be
-resolved instead of this one.
+The ID keeps its prefix. On GitHub Packages the namespace already separates it from any other `CliUtils`, but a
+consumer pins the ID and renaming a package is a breaking change for no gain.
 
 ## Reproducible build and redacted paths
 
@@ -74,112 +81,52 @@ assembly twice (same SHA-256), the CodeView record read `/_/obj/Release/net10.0/
 scan of every entry in both `.nupkg` and `.snupkg` found no absolute path. Re-run the check above
 after touching any build property, because losing the mapping is silent.
 
-## One-time setup - API key (only for publishing by hand)
-
-1. A nuget.org account.
-2. An API key from <https://www.nuget.org/account/apikeys>:
-   - **Scope**: *Push new packages and package versions* — the "new packages" variant is required,
-     because the first publish creates the ID rather than adding a version to it
-   - **Glob pattern**: `DynamicDisorder.*` covers this package and any later one under the same
-     prefix. `DynamicDisorder.CliUtils` is the tightest scope; `*` allows every package on the
-     account. Patterns are case-insensitive, and per
-     [nuget.org's scoped-key documentation](https://learn.microsoft.com/en-us/nuget/nuget-org/scoped-api-keys)
-     a pattern also applies to *new* packages, so an empty match list for an unpublished ID is
-     expected rather than a problem
-   - The key is displayed once, so copy it immediately, and give it an expiry — nuget.org emails a
-     warning ten days before it lapses
-3. Keep the key out of this repository: pass it on the command line or read it from a secret store.
-   Never commit it, and never put it in a `nuget.config`.
-
-## Release from the command line (API key)
+## Release from GitHub Actions (the only path)
 
 ```bash
-# On a machine where $HOME is read-only - the agent sandbox on this box - redirect the package
-# caches first by sourcing sandbox-env.sh from this repository's local_dev/scripts/.
-source local_dev/scripts/sandbox-env.sh
+git tag v0.1.3
+git push origin v0.1.3
+```
 
+The workflow packs that commit, points NuGet at
+`https://nuget.pkg.github.com/dynamic-disorder/index.json` using `GITHUB_TOKEN`, and pushes the `.nupkg`.
+There is nothing to register and no secret to add: `permissions: packages: write` is the whole credential.
+Re-running is safe — `--skip-duplicate` turns an already-published version into a no-op.
+
+**Bump the version deliberately.** A tag re-pushed over a published version cannot replace it, so a change
+that matters gets a new number.
+
+## Publishing by hand (when the workflow is not the answer)
+
+```bash
 dotnet pack -c Release
-```
-
-That writes two artifacts:
-
-```text
-bin/Release/DynamicDisorder.CliUtils.<version>.nupkg     the package
-bin/Release/DynamicDisorder.CliUtils.<version>.snupkg    symbols, attached to it by nuget.org
-```
-
-Push both. The symbols package is what lets a consumer step into this library while debugging:
-
-```bash
 dotnet nuget push bin/Release/DynamicDisorder.CliUtils.<version>.nupkg \
-  --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
-dotnet nuget push bin/Release/DynamicDisorder.CliUtils.<version>.snupkg \
-  --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+  --source "https://nuget.pkg.github.com/dynamic-disorder/index.json" \
+  --api-key "$GITHUB_PACKAGES_TOKEN" --skip-duplicate
 ```
 
-**Re-pack before every push.** A `.nupkg` left in `bin/` carries the metadata it was built with: an
-artifact from an earlier build here still declared the previous license, and pushing it would have
-published the wrong terms.
-
-## One-time setup - Trusted Publishing (preferred)
-
-Trusted Publishing removes the long-lived secret: the workflow asks GitHub for a short-lived OIDC
-token, nuget.org validates it against a policy you register, and returns a temporary API key valid
-for **one hour** and usable **once**.
-
-1. nuget.org -> your user name -> **Trusted Publishing** -> add a policy:
-
-   | Field | Value |
-   | :--- | :--- |
-   | Repository Owner | `dynamic-disorder` |
-   | Repository | `cliutils` |
-   | Workflow File | `publish.yml` - the file name only, not the `.github/workflows/` path |
-   | Environment | optional, and the validation is one-directional: **empty** means the claim is not checked, so a workflow that declares an environment still matches; a **name** must equal the workflow's `environment:` value exactly. An environment is only needed to attach approval rules or a wait timer to publishing |
-   | Scope | tick *Push new packages and package versions* - the first publish creates the ID, so the versions-only scope would reject it |
-   | Glob pattern | `DynamicDisorder.*` |
-   Owner and repository are the names GitHub reports **now**. This account was renamed once, and the
-   former login no longer resolves — entering it will produce a policy that can never match the token.
-
-2. Add a repository secret named `NUGET_USER` holding the nuget.org **profile name** - not the email
-   address. It is not sensitive; keeping it in a secret avoids editing the workflow if the account
-   ever changes.
-
-3. Release by tagging, below. The workflow file has to exist under its registered name, or the
-   token will not match the policy.
-
-> A policy on a **private** repository starts as temporarily active for seven days and only becomes
-> permanent after the first successful publish. This repository is public, so that does not apply.
-
-## Release from GitHub Actions (preferred)
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The workflow packs that commit with the version taken from the tag, exchanges the OIDC token for a
-temporary key, and pushes the package and its symbols. Re-running is safe: `--skip-duplicate` turns
-an already-published version into a no-op.
+`$GITHUB_PACKAGES_TOKEN` is a classic token with `write:packages`. Never commit it, never put it in a
+`nuget.config`, and never pass it as a `-p:` property where it lands in a build log.
 
 ## Verify
 
-```bash
-# 404 means the ID is not published at all; otherwise a JSON list of the versions served.
-curl -s https://api.nuget.org/v3-flatcontainer/dynamicdisorder.cliutils/index.json
-```
-
-Expect `{"versions":["0.1.0"]}` after the first successful push. Indexing takes a minute or two, so
-check the package page before concluding that a push failed.
-
-Then read the run log; it must show exactly two uploads, and no `Conflict`:
+The only check that proves the thing a consumer does is a restore. From a clone of **csv-translations**, on a
+machine that holds the token:
 
 ```bash
-gh run view --repo dynamic-disorder/cliutils --log | grep -E 'Pushing .*\.(nupkg|snupkg)'
+cd csv-translations
+dotnet restore CsvTranslations.sln
 ```
 
-Three lines means the nupkg push is uploading the symbols again. `--skip-duplicate` hides that failure as a
-single `Conflict`, so the count is the check, not the exit status. The `0.1.2` run, `44925629349`, is the
-reference: two lines, one package and one symbol package, both `Created`.
+Expected: `Restored`, no `NU1301` and no `401`. On a machine without the token the same command fails with a
+401 or a `NU1301` naming the feed — that failure is the cost of this choice, not a defect, and
+`nuget.config` in that repository says so in a comment.
+
+To see what the feed serves without a restore, with a token in `GH_TOKEN`:
+
+```bash
+gh api "/orgs/dynamic-disorder/packages?package_type=nuget" --jq '.[].name'
+```
 
 ## Versioning, and the one consumer
 
@@ -188,21 +135,22 @@ Management. A release therefore needs a matching change there:
 
 ```xml
 <!-- csv-translations/Directory.Packages.props -->
-<PackageVersion Include="DynamicDisorder.CliUtils" Version="0.1.2" />
+<PackageVersion Include="DynamicDisorder.CliUtils" Version="0.1.3" />
 ```
 
-Bump that in the same breath as the release, or the consumer keeps restoring the previous version. The
-umbrella carried this consumer until `CsvTranslations` moved to its own repository on 2026-11-13.
-
-Because the consumer resolves this package from nuget.org, a fresh clone of it cannot restore until
-the version it pins exists there. That is why the consumer repository is created and pushed only
-after the first publish.
+Bump that in the same breath as the release, or the consumer keeps restoring the previous version — and
+because the feed needs a credential, a version that exists only on the old feed is worse than a version that
+does not exist at all.
 
 ## Things that look like shortcuts but are not
 
 - **A local feed in the consumer** — a `nuget.config` pointing at a folder of `.nupkg` files makes a
-  clone build early and then rots, hiding the real dependency on nuget.org.
+  clone build early and then rots, hiding the real dependency on the feed.
+- **A token in `nuget.config`** — the file is committed. The credential belongs in an environment variable
+  (`%GITHUB_PACKAGES_TOKEN%`), which `nuget.config` expands.
 - **Committing the artifacts** — `*.nupkg` and `*.snupkg` are git-ignored on purpose, as are `bin/`
   and `obj/`.
-- **Bumping the version without pushing** — consumers resolve what nuget.org serves, not what this
+- **Bumping the version without pushing** — consumers resolve what the feed serves, not what this
   working tree has built.
+- **Pushing the `.snupkg`** — GitHub Packages rejects symbol packages. A consumer cannot step into this
+  library from a debugger, and that is the price of the feed.

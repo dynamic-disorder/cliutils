@@ -16,7 +16,31 @@ A shared .NET 10 class library providing enhanced console output utilities for C
 
 ## Usage
 
-This library is referenced as a `ProjectReference` by other projects in the repository. Build the solution or project that depends on it — there is no standalone entry point.
+The library is consumed as the `DynamicDisorder.CliUtils` package from GitHub Packages — there is no
+standalone entry point.
 
-```bash
-dotnet build CliUtils.csproj
+```xml
+<PackageReference Include="DynamicDisorder.CliUtils" Version="0.1.3" />
+```
+
+The feed needs a credential on every restore, public package or not: a classic personal access token with
+`read:packages`. The consuming repository keeps it in a `nuget.config` that reads the value from an
+environment variable, so no token is ever in a file.
+
+```xml
+<packageSources>
+  <add key="github" value="https://nuget.pkg.github.com/dynamic-disorder/index.json" />
+</packageSources>
+<packageSourceCredentials>
+  <github>
+    <add key="Username" value="%GITHUB_PACKAGES_USER%" />
+    <add key="ClearTextPassword" value="%GITHUB_PACKAGES_TOKEN%" />
+  </github>
+</packageSourceCredentials>
+```
+
+`PUBLISHING.md` holds the feed, the release process, and the costs that came with it.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
