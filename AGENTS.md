@@ -12,7 +12,7 @@ Loaded automatically as workspace instructions for anything under `cliutils/`.
 
 ## What this repository is
 
-One .NET 10 class library, `CliUtils.csproj`, with no application, no solution and no test project. It provides coloured console output, Spectre.Console wrappers and an in-memory log list. It ships as the NuGet package **`DynamicDisorder.CliUtils`** — the prefix is mandatory, because an unrelated `CliUtils` package owns the bare id on nuget.org.
+One .NET 10 class library, `CliUtils.csproj`, with no application, and a `CliUtils.Tests` project beside it. It provides coloured console output, Spectre.Console wrappers and an in-memory log list. It ships as the NuGet package **`DynamicDisorder.CliUtils`** — the prefix is mandatory, because an unrelated `CliUtils` package owns the bare id on nuget.org.
 
 The only consumer is the **prototype-k** umbrella (`prototype-k/CsvTranslations/`), which pins the version through Central Package Management and restores it from nuget.org. Nothing inside this repository references the library.
 
@@ -23,6 +23,8 @@ The only consumer is the **prototype-k** umbrella (`prototype-k/CsvTranslations/
 | Path | Holds |
 | :--- | :--- |
 | `ConsoleColorHelper.cs`, `ConsoleHelper.cs`, `ConsoleLogger.cs`, `RichConsole.cs` | The entire public surface |
+| `CliUtils.Tests/` | The rendering tests, run by `dotnet test CliUtils.slnx` |
+| `CliUtils.slnx` | The library and its test project, so a build and a test run see one tree |
 | `.github/workflows/publish.yml` | Tag-triggered Trusted Publishing |
 | `local_dev/scripts/sandbox-env.sh` | Redirects tool caches for a read-only `$HOME` |
 | `local_user_files/` | Git-ignored scratch; investigations and spikes are written here |
@@ -98,6 +100,7 @@ Commit subjects are Conventional Commits, imperative, under 50 characters. The `
 
 ```bash
 dotnet build CliUtils.csproj --no-incremental   # exit 0; report every error with file and line
+dotnet test CliUtils.slnx                       # the rendering suite
 ```
 
 To confirm a refactor did not leak into the tree, also run `git status --short` and check that no `bin/`, `obj/` or `local_user_files/` path is staged.
@@ -109,7 +112,7 @@ When a build property changes, re-run the path-redaction check in `PUBLISHING.md
 | Claim or symptom | Reality | Action |
 | :--- | :--- | :--- |
 | `ConsoleLogger` "captures log entries with timestamps and categories" (README, and this file's predecessor) | `ConsoleLogEntry` holds one string and nothing else | Correct the description where it appears; do not add fields without a version bump |
-| Consumers are the `CsvTranslations/` apps "in this repository", built by `CsvTranslations.sln` | No solution and no `CsvTranslations` here; the consumer is the prototype-k umbrella, restored from nuget.org | Treat prototype-k as the consumer |
+| Consumers are the `CsvTranslations/` apps "in this repository", built by `CsvTranslations.sln` | No `CsvTranslations` here; the solution holds only the library and its tests, and the consumer is the prototype-k umbrella, restored from nuget.org | Treat prototype-k as the consumer |
 | `sandbox-env.sh` usage shows `./local_dev/scripts/build-all-linux.sh --test` | That script does not exist in this repository | Ignore the example; run `dotnet build` directly |
 | `bin/` and `obj/` exist in the working tree | Git-ignored build output | Never stage, never delete as cleanup |
 

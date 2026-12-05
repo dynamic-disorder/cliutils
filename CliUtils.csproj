@@ -30,7 +30,7 @@
     <!-- NuGet package metadata. The feed is GitHub Packages under this owner (PUBLISHING.md); the version is
          bumped deliberately per release, and a release tag names it. -->
     <PackageId>DynamicDisorder.CliUtils</PackageId>
-    <Version>0.1.3</Version>
+    <Version>0.1.4</Version>
     <Authors>dynamic-disorder</Authors>
     <Description>Shared console output utilities for CLI applications: colored output helpers, Spectre.Console wrappers, and an in-memory logger.</Description>
     <PackageTags>console;cli;spectre;logging</PackageTags>
