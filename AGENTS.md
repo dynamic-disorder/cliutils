@@ -76,8 +76,8 @@ Behaviour worth knowing before committing:
 
 Four behaviours are not obvious from the signatures:
 
-- **Escaping is partial.** `WriteSuccess`, `WriteError`, `WriteWarning`, `WriteInfo`, `WriteDebug` and `WriteTranslation` escape `[` and `]`; `WriteLine(string, ConsoleColor)` does not, and `AnsiConsole.WriteLine` parses markup, so a bracketed message on that path is interpreted rather than printed.
-- **`RichConsole.WriteTranslation` passes its `[yellow]`/`[green]` tags to `new Text(...)`.** `Text` does not parse markup; only `Markup` does. Expect the tags to appear literally. Not yet confirmed on a real terminal.
+- **Escaping is partial.** `WriteSuccess`, `WriteError`, `WriteWarning`, `WriteInfo`, `WriteDebug` and `WriteTranslation` escape `[` and `]`; `WriteLine(string, ConsoleColor)` does not, and it writes the message literally — `AnsiConsole.WriteLine` does not parse markup, so a bracketed message on that path is printed with its brackets.
+- **`RichConsole.WriteTranslation` renders its coloured pair through `Markup`.** `Text` does not parse markup; only `Markup` does, so tags passed to `Text` printed literally. The row is now built from `Markup` segments with the text escaped.
 - **`WriteTable<T>` reads properties by name reflection** (`typeof(T).GetProperty`). A name that does not match yields an empty cell rather than an error, so a renamed property fails silently.
 - **`Ask<T>` returns `T?`** and shows the default; do not assume a non-null result.
 

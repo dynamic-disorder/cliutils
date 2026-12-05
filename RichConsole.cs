@@ -1,5 +1,4 @@
 using Spectre.Console;
-using Spectre.Console.Rendering;
 
 namespace CliUtils;
 
@@ -51,6 +50,7 @@ public static class RichConsole
             {
                 var task = ctx.AddTask(title);
                 await action(ctx);
+                task.Value = task.MaxValue;
             });
     }
     
@@ -160,22 +160,14 @@ public static class RichConsole
     /// <param name="total">Total items</param>
     public static void WriteTranslation(string sourceText, string targetText, int? current = null, int? total = null)
     {
-        var message = new List<IRenderable>();
-        
-        if (current.HasValue && total.HasValue)
-        {
-            message.Add(new Text($"{DateTime.Now.ToLongTimeString()}-Translated {current}/{total}: "));
-        }
-        else
-        {
-            message.Add(new Text($"{DateTime.Now.ToLongTimeString()}: "));
-        }
-        
-        message.Add(new Text($"[yellow]{EscapeMarkup(sourceText)}[/]"));
-        message.Add(new Text(" -> "));
-        message.Add(new Text($"[green]{EscapeMarkup(targetText)}[/]"));
-        
-        AnsiConsole.Write(new Rows(message));
+        var prefix = current.HasValue && total.HasValue
+            ? $"{DateTime.Now.ToLongTimeString()}-Translated {current}/{total}: "
+            : $"{DateTime.Now.ToLongTimeString()}: ";
+
+        // One Markup line: Text never parsed the tags, and Rows stacked the pieces on separate lines.
+        AnsiConsole.Write(
+            new Markup($"{prefix}[yellow]{EscapeMarkup(sourceText)}[/] -> [green]{EscapeMarkup(targetText)}[/]")
+        );
     }
     
     /// <summary>

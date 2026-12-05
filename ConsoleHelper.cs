@@ -24,9 +24,16 @@ public static class ConsoleHelper
     /// <param name="color">The foreground color to use.</param>
     public static void WriteLine(string message, ConsoleColor color)
     {
+        var previous = AnsiConsole.Foreground;
         AnsiConsole.Foreground = ConvertToSpectreColor(color);
-        AnsiConsole.WriteLine(message);
-        AnsiConsole.ResetColors();
+        try
+        {
+            AnsiConsole.WriteLine(message);
+        }
+        finally
+        {
+            AnsiConsole.Foreground = previous;
+        }
     }
 
     /// <summary>
